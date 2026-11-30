@@ -189,6 +189,10 @@ type rdapDomainResponse struct {
 		Action string `json:"eventAction"`
 		Date   string `json:"eventDate"`
 	} `json:"events"`
+	Status      []string `json:"status"`
+	Nameservers []struct {
+		LDHName string `json:"ldhName"`
+	} `json:"nameservers"`
 	Entities []struct {
 		rdapEntity
 		Roles []string `json:"roles"`
@@ -217,6 +221,14 @@ func rdapDomain(ctx context.Context, domain string) (whoisparser.WhoisInfo, erro
 			info.Domain.CreatedDateInTime = &t
 		case "expiration":
 			info.Domain.ExpirationDateInTime = &t
+		case "last changed":
+			info.Domain.UpdatedDateInTime = &t
+		}
+	}
+	info.Domain.Status = r.Status
+	for _, ns := range r.Nameservers {
+		if ns.LDHName != "" {
+			info.Domain.NameServers = append(info.Domain.NameServers, strings.ToLower(strings.TrimSuffix(ns.LDHName, ".")))
 		}
 	}
 	for _, e := range r.Entities {

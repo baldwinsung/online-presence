@@ -107,6 +107,8 @@ func mcpTools(l lookups) []mcpTool {
 			if t := info.Domain.ExpirationDateInTime; t != nil {
 				out["days_until_expiry"] = int(time.Until(*t).Hours() / 24)
 			}
+			out["updated"] = isoDate(info.Domain.UpdatedDateInTime)
+			addDomainStatus(out, info.Domain.Status, info.Domain.NameServers)
 		}
 		return out, nil
 	}
@@ -141,7 +143,7 @@ func mcpTools(l lookups) []mcpTool {
 	return []mcpTool{
 		{
 			Name: "domain_registration", Title: "Domain registration",
-			Description: "Registrar, registration date and expiry date of a domain (RDAP, falling back to WHOIS).",
+			Description: "Registrar, registration, last-changed and expiry dates of a domain, its EPP status codes (transfer lock, pending transfer, client/server holds) and delegated name servers (RDAP, falling back to WHOIS).",
 			InputSchema: domainSchema(), Annotations: readOnly,
 			run: func(ctx context.Context, a map[string]any) (any, error) {
 				d, err := domainArg(a)
@@ -204,7 +206,7 @@ func mcpTools(l lookups) []mcpTool {
 		},
 		{
 			Name: "ip_info", Title: "IP address info",
-			Description: "Who holds an IP address (IPv4 or IPv6) and how to reach them, from the regional registry's RDAP record: network name, range/CIDR, country, holder, and abuse, NOC and technical contacts (name, email, phone). Pass one address or up to 20 separated by commas, spaces or newlines.",
+			Description: "Who holds an IP address (IPv4 or IPv6) and how to reach them, from the regional registry's RDAP record: network name, range/CIDR, country, holder, and abuse, NOC and technical contacts (name, email, phone); plus the network that routes it (origin ASN, AS name and announced prefix, from Team Cymru) and its reverse DNS name. Pass one address or up to 20 separated by commas, spaces or newlines.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -219,6 +221,50 @@ func mcpTools(l lookups) []mcpTool {
 			},
 		},
 		{
+			Name: "ip_type", Title: "IP address type",
+			Description: "What kind of network an IP address is on: cloud_or_hosting, cdn_or_proxy (e.g. Cloudflare WARP, iCloud Private Relay), satellite, mobile_carrier, isp, residential, tor_exit or unknown, with the signals used (known ASN, AS name, reverse DNS, the Tor Project's exit list), whether it is likely a shared pool (CGNAT) and whether it is safe to allowlist. Best effort: commercial VPNs usually show as cloud_or_hosting. Up to 20 addresses per call.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"ip": map[string]any{"type": "string", "description": "One IP address, or several separated by commas, spaces or newlines (max 20)"},
+				},
+				"required": []string{"ip"},
+			},
+			Annotations: readOnly,
+			run: func(ctx context.Context, a map[string]any) (any, error) {
+				s, _ := a["ip"].(string)
+				return ipType(ctx, l, s)
+			},
+		},
+		{
+			Name: "ip_blocklists", Title: "IP blocklist check",
+			Description: "Whether an IPv4 address is on common mail/abuse DNS blocklists (Spamhaus ZEN, SpamCop, PSBL, Mailspike, UCEPROTECT L1, DroneBL), with Spamhaus return codes explained. A list that refuses the query (Spamhaus does for public resolvers) is reported as not_checked, never as clean. Up to 20 addresses per call.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"ip": map[string]any{"type": "string", "description": "One IP address, or several separated by commas, spaces or newlines (max 20)"},
+				},
+				"required": []string{"ip"},
+			},
+			Annotations: readOnly,
+			run: func(ctx context.Context, a map[string]any) (any, error) {
+				s, _ := a["ip"].(string)
+				return ipBlocklists(ctx, l, s)
+			},
+		},
+		{
+			Name: "dns_records", Title: "DNS records + mail security",
+			Description: "A domain's A, AAAA, CNAME, NS, MX, TXT, CAA and SOA records (DNS-over-HTTPS) plus a mail-authentication check: SPF (present, single, all-qualifier, top-level lookup count) and DMARC (policy, report address), with plain-language issues. A domain that receives no mail should still have SPF -all and DMARC p=reject.",
+			InputSchema: domainSchema(), Annotations: readOnly,
+			run: func(ctx context.Context, a map[string]any) (any, error) {
+				d, err := domainArg(a)
+				if err != nil {
+					return nil, err
+				}
+				return dnsRecords(ctx, l, d)
+			},
+		},
+		{
 			Name: "my_public_ip", Title: "My public IP",
 			Description: "The public IP address this MCP server's outbound traffic appears from, as seen by myip.baldwinsung.com. Behind a forward proxy this is the proxy's egress IP, not the local network's.",
 			InputSchema: map[string]any{"type": "object", "properties": map[string]any{}},
@@ -229,6 +275,64 @@ func mcpTools(l lookups) []mcpTool {
 			},
 		},
 	}
+}
+
+// addDomainStatus adds the RDAP/EPP status codes (normalised to the EPP
+// camelCase form RDAP spells out in words), what they mean for a transfer,
+// and the delegated name servers.
+func addDomainStatus(out map[string]any, status, nameservers []string) {
+	norm := make([]string, 0, len(status))
+	has := map[string]bool{}
+	for _, s := range status {
+		c := eppCode(s)
+		if c == "" {
+			continue
+		}
+		if !has[c] {
+			has[c] = true
+			norm = append(norm, c)
+		}
+	}
+	out["status"] = norm
+	out["transfer_locked"] = has["clientTransferProhibited"] || has["serverTransferProhibited"]
+	out["pending_transfer"] = has["pendingTransfer"]
+	out["on_hold"] = has["clientHold"] || has["serverHold"]
+	if len(nameservers) > 0 {
+		ns := append([]string(nil), nameservers...)
+		for i := range ns {
+			ns[i] = strings.ToLower(strings.TrimSuffix(ns[i], "."))
+		}
+		out["nameservers"] = ns
+	} else {
+		out["nameservers"] = nil
+	}
+}
+
+// eppCode turns "client transfer prohibited", "clientTransferProhibited" or a
+// WHOIS line like "clientTransferProhibited https://icann.org/epp#..." into
+// the EPP code.
+func eppCode(s string) string {
+	var words []string
+	for _, w := range strings.Fields(s) {
+		if strings.HasPrefix(w, "http") || strings.HasPrefix(w, "(") {
+			break // WHOIS appends the ICANN explanation URL
+		}
+		words = append(words, w)
+	}
+	if len(words) == 0 {
+		return ""
+	}
+	if len(words) == 1 {
+		return words[0] // already an EPP code
+	}
+	for i := range words {
+		words[i] = strings.ToLower(words[i])
+	}
+	out := words[0]
+	for _, w := range words[1:] {
+		out += strings.ToUpper(w[:1]) + w[1:]
+	}
+	return out
 }
 
 func isoDate(t *time.Time) any {
@@ -340,7 +444,7 @@ func newMCPServer(l lookups, o mcpOptions) *mcpServer {
 }
 
 func (s *mcpServer) instructions() string {
-	text := "Live lookups about public domains: registration (RDAP/WHOIS), hosting provider (IP RDAP), TLS certificate"
+	text := "Live lookups about public domains and IP addresses: registration and transfer status (RDAP/WHOIS), DNS records and SPF/DMARC, hosting provider, TLS certificate; IP holder, ASN and reverse DNS, network type (cloud, mobile, satellite, Tor...) and mail blocklists"
 	if _, ok := s.byName["my_public_ip"]; ok {
 		if s.opts.public {
 			return text + ", plus the public IP your requests come from."
@@ -370,7 +474,7 @@ func (s *mcpServer) handle(ctx context.Context, m rpcMsg) (resp rpcResp, ok bool
 		resp.Result = map[string]any{
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": "onlinepresence", "version": "1.1.0"},
+			"serverInfo":      map[string]any{"name": "onlinepresence", "version": "1.2.0"},
 			"instructions":    s.instructions(),
 		}
 	case "ping":

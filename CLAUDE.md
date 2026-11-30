@@ -1,8 +1,8 @@
 # online-presence
 
 **Public GitHub repo.** One Go binary that looks up a domain's registration,
-hosting provider and TLS certificate (and an IP address's holder and abuse
-contacts), served as an MCP server (stdio and
+hosting provider, TLS certificate and DNS/SPF/DMARC records (and an IP
+address's holder, abuse contacts, ASN, network type and blocklist status), served as an MCP server (stdio and
 Streamable HTTP) and as a REST API, plus `cmd/onlinepresence`, a thin CLI
 that calls a server's `online_presence` / `ip_info` tools (no lookups of its own). README.md is the user-facing reference.
 
@@ -23,6 +23,10 @@ that calls a server's `online_presence` / `ip_info` tools (no lookups of its own
   that `MCP_PUBLIC=1` sets). It already covers the TLS dial,
   `http.DefaultClient` and port-43 WHOIS. A new outbound path that skips it
   lets a public caller reach private addresses.
+- DNS goes over DNS-over-HTTPS (`dohQuery`, through `http.DefaultClient`, so
+  guarded). Exceptions: `resolveA` and the DNSBL `hostLookup` use the system
+  resolver (DNSBLs refuse public DoH resolvers); the caller picks only the
+  query name there, never the server we connect to.
 - Outbound calls go through the `lookups` struct so tests can fake them;
   tests must not need the network (CI runs offline lookups only).
 

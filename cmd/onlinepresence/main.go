@@ -146,10 +146,14 @@ func call(ctx context.Context, c *http.Client, server, token, tool string, args 
 type report struct {
 	Domain       string `json:"domain"`
 	Registration struct {
-		Error     string `json:"error"`
-		Registrar string `json:"registrar"`
-		Created   string `json:"created"`
-		Expires   string `json:"expires"`
+		Error           string   `json:"error"`
+		Registrar       string   `json:"registrar"`
+		Created         string   `json:"created"`
+		Expires         string   `json:"expires"`
+		Status          []string `json:"status"`
+		TransferLocked  bool     `json:"transfer_locked"`
+		PendingTransfer bool     `json:"pending_transfer"`
+		Nameservers     []string `json:"nameservers"`
 	} `json:"registration"`
 	Hosting struct {
 		Error    string   `json:"error"`
@@ -186,6 +190,16 @@ func render(w io.Writer, r report) {
 		row("Registrar", r.Registration.Registrar)
 		row("Created", r.Registration.Created)
 		row("Expires", r.Registration.Expires)
+		if st := r.Registration.Status; len(st) > 0 {
+			flags := ""
+			if r.Registration.PendingTransfer {
+				flags = " (TRANSFER PENDING)"
+			} else if !r.Registration.TransferLocked {
+				flags = " (no transfer lock)"
+			}
+			row("Status", strings.Join(st, ", ")+flags)
+		}
+		row("Name servers", strings.Join(r.Registration.Nameservers, ", "))
 	}
 
 	head("Hosting")
@@ -230,6 +244,10 @@ type ipReport struct {
 	CIDR        []string  `json:"cidr"`
 	Range       string    `json:"range"`
 	Country     string    `json:"country"`
+	ASN         int       `json:"asn"`
+	ASName      string    `json:"as_name"`
+	Prefix      string    `json:"announced_prefix"`
+	PTR         []string  `json:"ptr"`
 	Abuse       []contact `json:"abuse"`
 	NOC         []contact `json:"noc"`
 	Technical   []contact `json:"technical"`
@@ -266,6 +284,10 @@ func renderIPs(w io.Writer, raw []byte) error {
 		row("Network", r.NetworkName)
 		row("CIDR", strings.Join(r.CIDR, ", "))
 		row("Country", strings.ToUpper(r.Country))
+		if r.ASN != 0 {
+			row("Routed by", fmt.Sprintf("AS%d %s (%s)", r.ASN, r.ASName, r.Prefix))
+		}
+		row("Reverse DNS", strings.Join(r.PTR, ", "))
 		for _, g := range []struct {
 			label string
 			cs    []contact

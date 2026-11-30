@@ -211,6 +211,9 @@ func ipInfo(ctx context.Context, l lookups, list string) (any, error) {
 			if err == nil {
 				results[i], err = ipInfoFromRDAP(ip, raw)
 			}
+			if err == nil {
+				addRouting(ctx, l, ip, results[i])
+			}
 			if err != nil {
 				results[i] = map[string]any{"ip": ip.String(), "error": err.Error()}
 			}

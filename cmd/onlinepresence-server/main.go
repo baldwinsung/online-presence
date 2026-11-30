@@ -65,6 +65,13 @@ type lookups struct {
 	rdapName func(ctx context.Context, ip net.IP) (string, error)
 	rdapIP   func(ctx context.Context, ip net.IP) ([]byte, error)
 	cert     func(ctx context.Context, domain string) (*x509.Certificate, error)
+	// dns is a DNS-over-HTTPS query (dns_records, reverse DNS, ASN lookups).
+	dns func(ctx context.Context, name, qtype string) (dnsAnswer, error)
+	// hostLookup resolves through the system resolver (DNS blocklists,
+	// which refuse queries from public DoH resolvers).
+	hostLookup func(ctx context.Context, name string) ([]string, error)
+	// torExits is the Tor Project's current exit-address set.
+	torExits func(ctx context.Context) (map[string]bool, error)
 }
 
 const lookupTimeout = 15 * time.Second
@@ -97,6 +104,13 @@ func liveLookups() lookups {
 		},
 		rdapName: rdapFirstEntityName,
 		rdapIP:   rdapIPRaw,
+		dns:      dohQuery,
+		hostLookup: func(ctx context.Context, name string) ([]string, error) {
+			ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
+			defer cancel()
+			return net.DefaultResolver.LookupHost(ctx, name)
+		},
+		torExits: torExitSet,
 		cert: func(ctx context.Context, domain string) (*x509.Certificate, error) {
 			domain, err := validDomain(domain)
 			if err != nil {

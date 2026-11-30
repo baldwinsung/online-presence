@@ -55,18 +55,21 @@ onlinepresence -server http://127.0.0.1:8090/ google.com   # your own serve-mcp
 | `ONLINEPRESENCE_URL` | MCP endpoint, default `https://mcp.baldwinsung.com/onlinepresence` (same as `-server`) |
 | `ONLINEPRESENCE_TOKEN` | Personal token for the hosted instance, sent as `Authorization: Bearer` |
 
-It honours `HTTPS_PROXY`. MX and name-server records are not reported (use
-`dig MX` / `dig NS`).
+It honours `HTTPS_PROXY`. For DNS records, network type and blocklists, call
+the `dns_records`, `ip_type` and `ip_blocklists` tools from an MCP client.
 
 ## MCP tools
 
 | Tool | Returns |
 |---|---|
 | `online_presence` | Registration, hosting provider and certificate in one call |
-| `domain_registration` | Registrar, created and expiry dates (RDAP, falling back to port-43 WHOIS) |
+| `domain_registration` | Registrar, created, last-changed and expiry dates, EPP status codes (`transfer_locked`, `pending_transfer`, `on_hold`) and delegated name servers (RDAP, falling back to port-43 WHOIS) |
 | `hosting_provider` | The domain's A record and who holds that IP block (IP RDAP). Behind a CDN this is the CDN |
 | `ssl_certificate` | Subject, issuer, validity, days remaining and SANs of the certificate on port 443 (not validated, so expired or self-signed certificates are still reported) |
-| `ip_info` | Who holds an IP address (IPv4 or IPv6), from the regional registry's RDAP record: network name, CIDR, country, holder, and abuse, NOC and technical contacts. Up to 20 addresses per call |
+| `ip_info` | Who holds an IP address (IPv4 or IPv6), from the regional registry's RDAP record: network name, CIDR, country, holder, and abuse, NOC and technical contacts; plus the network that routes it (origin ASN, AS name, announced prefix, from Team Cymru) and its reverse DNS. Up to 20 addresses per call |
+| `ip_type` | What kind of network an address is on (`cloud_or_hosting`, `cdn_or_proxy`, `satellite`, `mobile_carrier`, `isp`, `residential`, `tor_exit`, `unknown`), the signals behind the guess (known ASN, AS name, reverse DNS, the Tor Project's exit list), whether it is likely a shared pool (CGNAT), and whether it is safe to allowlist. Best effort: commercial VPNs usually show as `cloud_or_hosting` |
+| `ip_blocklists` | Whether an IPv4 address is on Spamhaus ZEN, SpamCop, PSBL, Mailspike, UCEPROTECT L1 and DroneBL. Uses the system resolver; a list that refuses the query (Spamhaus refuses public resolvers) is reported under `not_checked`, never as clean |
+| `dns_records` | A, AAAA, CNAME, NS, MX, TXT, CAA and SOA (DNS-over-HTTPS, `DOH_URL`, default Google) plus an SPF/DMARC check with plain-language issues |
 | `my_public_ip` | Local (stdio) and non-public HTTP: the server's own public egress IP. Public HTTP: the caller's IP, from `MCP_CALLER_IP_HEADER` (tool hidden if unset) |
 
 ### Local (stdio)
