@@ -12,6 +12,8 @@ that offers the same lookups three ways, plus a thin command-line client:
 | MCP over HTTP | `onlinepresence-server serve-mcp` | Remote MCP clients, behind a reverse proxy |
 | REST API | `onlinepresence-server serve` (default) | Scripts and `curl` |
 
+<img src="screenshots/online-presence.png" width="480" alt="onlinepresence example.com">
+
 ## Hosted
 
 A public instance runs at **`https://mcp.baldwinsung.com/onlinepresence`**
@@ -59,6 +61,8 @@ It honours `HTTPS_PROXY`. For DNS records, network type and blocklists, call
 the `dns_records`, `ip_type` and `ip_blocklists` tools from an MCP client.
 
 ## MCP tools
+
+<img src="screenshots/online-presence-mcp.png" width="480" alt="ip_info MCP call for 8.8.8.8 (abridged)">
 
 | Tool | Returns |
 |---|---|
