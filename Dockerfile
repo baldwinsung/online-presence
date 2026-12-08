@@ -10,7 +10,7 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /onlinepresence-server ./cmd/onlinepresence-server
 
-FROM alpine:3.24
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates
 COPY --from=build /onlinepresence-server /usr/local/bin/onlinepresence-server
 USER nobody
