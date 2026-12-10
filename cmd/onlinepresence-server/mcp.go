@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -202,6 +203,30 @@ func mcpTools(l lookups) []mcpTool {
 				c, err := certInfo(ctx, d)
 				section("certificate", c, err)
 				return out, nil
+			},
+		},
+		{
+			Name: "lookup", Title: "Everything about a domain or IP",
+			Description: "Every lookup this server has for one target, in one call. A domain (or URL) gets registration and transfer status, DNS records with SPF/DMARC, hosting provider, TLS certificate, and the type and blocklist status of the IP it points to. An IP address gets its holder and abuse contacts, ASN and reverse DNS, network type and (IPv4) mail blocklists. Sections run in parallel and each reports its own error.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"target": map[string]any{"type": "string", "description": "A domain (example.com), a URL (https://example.com/path) or one IP address"},
+				},
+				"required": []string{"target"},
+			},
+			Annotations: readOnly,
+			run: func(ctx context.Context, a map[string]any) (any, error) {
+				t, _ := a["target"].(string)
+				t = strings.TrimSpace(t)
+				if ip := net.ParseIP(strings.Trim(t, "[]")); ip != nil {
+					return lookupIP(ctx, l, ip), nil
+				}
+				d, err := domainArg(map[string]any{"domain": t})
+				if err != nil {
+					return nil, fmt.Errorf("not a domain or IP address: %q", t)
+				}
+				return lookupDomain(ctx, l, d, registration, hosting, certInfo), nil
 			},
 		},
 		{
@@ -474,7 +499,7 @@ func (s *mcpServer) handle(ctx context.Context, m rpcMsg) (resp rpcResp, ok bool
 		resp.Result = map[string]any{
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": "onlinepresence", "version": "1.2.0"},
+			"serverInfo":      map[string]any{"name": "onlinepresence", "version": "1.3.0"},
 			"instructions":    s.instructions(),
 		}
 	case "ping":

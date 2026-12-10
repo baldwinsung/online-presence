@@ -66,6 +66,7 @@ the `dns_records`, `ip_type` and `ip_blocklists` tools from an MCP client.
 
 | Tool | Returns |
 |---|---|
+| `lookup` | Everything for one target. A domain or URL gets registration, DNS + SPF/DMARC, hosting provider, certificate, and the type and blocklist status of its IP; an IP address gets `ip_info`, `ip_type` and (IPv4) `ip_blocklists`. Sections run in parallel and each reports its own error |
 | `online_presence` | Registration, hosting provider and certificate in one call |
 | `domain_registration` | Registrar, created, last-changed and expiry dates, EPP status codes (`transfer_locked`, `pending_transfer`, `on_hold`) and delegated name servers (RDAP, falling back to port-43 WHOIS) |
 | `hosting_provider` | The domain's A record and who holds that IP block (IP RDAP). Behind a CDN this is the CDN |
