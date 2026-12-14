@@ -1,4 +1,14 @@
-# onlinePresence
+<p align="center">
+  <img src="screenshots/banner.png" alt="onlinePresence: Who registered it, who hosts it, what certificate it serves." width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/baldwinsung/online-presence/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/baldwinsung/online-presence/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Go" src="https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white">
+  <img alt="MCP" src="https://img.shields.io/badge/MCP-server-6f42c1">
+  <img alt="REST API" src="https://img.shields.io/badge/REST-API-1f6feb">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-8957e5"></a>
+</p>
 
 Look up the online presence of a domain: **who registered it, who hosts it, and
 what TLS certificate it serves**, and who holds an IP address and how to reach
