@@ -17,24 +17,24 @@ that offers the same lookups three ways, plus a thin command-line client:
 
 | Mode | Command | For |
 |---|---|---|
-| Command line | `onlinepresence example.com` | People: a readable report from a server (the hosted one by default) |
+| Command line | `onlinepresence example.com` | People: a readable report |
 | MCP over stdio | `onlinepresence-server mcp` | Claude Code, Claude Desktop and other local MCP clients |
 | MCP over HTTP | `onlinepresence-server serve-mcp` | Remote MCP clients, behind a reverse proxy |
 | REST API | `onlinepresence-server serve` (default) | Scripts and `curl` |
 
 <img src="screenshots/online-presence.png" width="480" alt="onlinepresence example.com">
 
-## Hosted
+## Install
 
-A public instance runs at **`https://mcp.baldwinsung.com/onlinepresence`**
-(MCP over HTTP): 50 free tool calls per IP, then a free personal token from
-[mcp.baldwinsung.com](https://mcp.baldwinsung.com).
+macOS or Linux (also installs the
+[weather, cloudstatus and ixstatus](https://github.com/baldwinsung/mcp-servers) tools
+and registers everything with Claude Code):
 
 ```bash
-claude mcp add --transport http onlinepresence https://mcp.baldwinsung.com/onlinepresence
+curl -fsSL https://raw.githubusercontent.com/baldwinsung/mcp-servers/main/install.sh | sh
 ```
 
-## Install
+With Go:
 
 ```bash
 go install github.com/baldwinsung/online-presence/cmd/onlinepresence-server@latest   # server
@@ -51,12 +51,12 @@ Go 1.26 or newer. The binary is static with `CGO_ENABLED=0`.
 
 ## Command line
 
-`onlinepresence` is a thin client: it makes one MCP call to a server
-(`online_presence` for a domain, `ip_info` for IP addresses) and prints the
-report. It does no lookups itself.
+`onlinepresence` is a thin client: it starts `onlinepresence-server` (found
+beside it or on `PATH`), makes one MCP call (`online_presence` for a domain,
+`ip_info` for IP addresses) and prints the report.
 
 ```bash
-onlinepresence google.com                                  # hosted instance
+onlinepresence google.com
 onlinepresence -json google.com                            # raw JSON
 onlinepresence 8.8.8.8 1.1.1.1                             # IP holder + abuse contacts
 onlinepresence -server http://127.0.0.1:8090/ google.com   # your own serve-mcp
@@ -64,10 +64,11 @@ onlinepresence -server http://127.0.0.1:8090/ google.com   # your own serve-mcp
 
 | Variable | Meaning |
 |---|---|
-| `ONLINEPRESENCE_URL` | MCP endpoint, default `https://mcp.baldwinsung.com/onlinepresence` (same as `-server`) |
-| `ONLINEPRESENCE_TOKEN` | Personal token for the hosted instance, sent as `Authorization: Bearer` |
+| `ONLINEPRESENCE_URL` | Use a remote `serve-mcp` at this URL instead of running locally (same as `-server`) |
+| `ONLINEPRESENCE_TOKEN` | Sent to that server as `Authorization: Bearer` |
 
-It honours `HTTPS_PROXY`. For DNS records, network type and blocklists, call
+The hosted instance at `mcp.baldwinsung.com` was retired in December 2026.
+Lookups honour `HTTPS_PROXY`. For DNS records, network type and blocklists, call
 the `dns_records`, `ip_type` and `ip_blocklists` tools from an MCP client.
 
 ## MCP tools

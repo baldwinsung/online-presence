@@ -1,16 +1,15 @@
 // Command onlinepresence is a thin command-line client for onlinepresence-server.
-// It makes one MCP call (online_presence, or ip_info for IP addresses) over
-// Streamable HTTP and prints the
-// report. All lookups happen on the server; the client does no DNS, WHOIS or
-// TLS work of its own.
+// It makes one MCP call (online_presence, or ip_info for IP addresses) and
+// prints the report. By default it starts onlinepresence-server locally over
+// stdio; all DNS, WHOIS and TLS work happens in the server.
 //
 //	onlinepresence example.com
 //	onlinepresence 8.8.8.8 1.1.1.1      # IP holder + abuse contacts (ip_info)
 //	onlinepresence -json example.com
 //	onlinepresence -server http://127.0.0.1:8090/ example.com
 //
-// The server defaults to the public instance; ONLINEPRESENCE_URL or -server
-// overrides it. ONLINEPRESENCE_TOKEN, if set, is sent as a Bearer token.
+// ONLINEPRESENCE_URL or -server uses a remote server over Streamable HTTP
+// instead. ONLINEPRESENCE_TOKEN, if set, is sent to it as a Bearer token.
 package main
 
 import (
@@ -24,14 +23,14 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
 
-const defaultServer = "https://mcp.baldwinsung.com/onlinepresence"
-
 func main() {
-	server := flag.String("server", envOr("ONLINEPRESENCE_URL", defaultServer), "MCP endpoint (Streamable HTTP)")
+	server := flag.String("server", os.Getenv("ONLINEPRESENCE_URL"), "MCP endpoint of a remote server (default: run onlinepresence-server locally)")
 	asJSON := flag.Bool("json", false, "print the raw JSON report")
 	timeout := flag.Duration("timeout", 60*time.Second, "overall timeout")
 	flag.Usage = func() {
@@ -53,7 +52,13 @@ func main() {
 
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
-	raw, err := call(ctx, http.DefaultClient, *server, os.Getenv("ONLINEPRESENCE_TOKEN"), tool, args)
+	var raw []byte
+	var err error
+	if *server == "" {
+		raw, err = callLocal(ctx, serverBinary(), tool, args)
+	} else {
+		raw, err = call(ctx, http.DefaultClient, *server, os.Getenv("ONLINEPRESENCE_TOKEN"), tool, args)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "onlinepresence:", err)
 		os.Exit(1)
@@ -77,20 +82,43 @@ func main() {
 	render(os.Stdout, r)
 }
 
-func envOr(k, def string) string {
-	if v := os.Getenv(k); v != "" {
-		return v
+// serverBinary is the onlinepresence-server beside this program, else the one
+// on PATH.
+func serverBinary() string {
+	const name = "onlinepresence-server"
+	if exe, err := os.Executable(); err == nil {
+		p := filepath.Join(filepath.Dir(exe), name)
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
 	}
-	return def
+	return name
 }
 
-// call runs tools/call for tool and returns the tool's JSON text.
-func call(ctx context.Context, c *http.Client, server, token, tool string, args map[string]any) ([]byte, error) {
+// request is the JSON-RPC tools/call both transports send.
+func request(tool string, args map[string]any) []byte {
 	body, _ := json.Marshal(map[string]any{
 		"jsonrpc": "2.0", "id": 1, "method": "tools/call",
 		"params": map[string]any{"name": tool, "arguments": args},
 	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, server, bytes.NewReader(body))
+	return body
+}
+
+// callLocal starts the server in stdio mode for one call.
+func callLocal(ctx context.Context, bin, tool string, args map[string]any) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, bin, "mcp")
+	cmd.Stdin = bytes.NewReader(append(request(tool, args), '\n'))
+	cmd.Stderr = os.Stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", bin, err)
+	}
+	return result(out, bin)
+}
+
+// call runs tools/call for tool and returns the tool's JSON text.
+func call(ctx context.Context, c *http.Client, server, token, tool string, args map[string]any) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, server, bytes.NewReader(request(tool, args)))
 	if err != nil {
 		return nil, err
 	}
@@ -109,6 +137,12 @@ func call(ctx context.Context, c *http.Client, server, token, tool string, args 
 	if err != nil {
 		return nil, err
 	}
+	return result(b, fmt.Sprintf("%s: HTTP %d", server, resp.StatusCode))
+}
+
+// result extracts the tool's JSON text from a JSON-RPC response; from names
+// the source in errors.
+func result(b []byte, from string) ([]byte, error) {
 	var rpc struct {
 		Result *struct {
 			Content []struct {
@@ -122,13 +156,13 @@ func call(ctx context.Context, c *http.Client, server, token, tool string, args 
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(b, &rpc); err != nil {
-		return nil, fmt.Errorf("%s: HTTP %d: %s", server, resp.StatusCode, strings.TrimSpace(string(b)))
+		return nil, fmt.Errorf("%s: %s", from, strings.TrimSpace(string(b)))
 	}
 	if rpc.Error != nil {
 		return nil, errors.New(rpc.Error.Message)
 	}
 	if rpc.Result == nil || len(rpc.Result.Content) == 0 {
-		return nil, fmt.Errorf("%s: HTTP %d: empty result", server, resp.StatusCode)
+		return nil, fmt.Errorf("%s: empty result", from)
 	}
 	text := []byte(rpc.Result.Content[0].Text)
 	if rpc.Result.IsError {

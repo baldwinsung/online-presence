@@ -4,14 +4,13 @@
 hosting provider, TLS certificate and DNS/SPF/DMARC records (and an IP
 address's holder, abuse contacts, ASN, network type and blocklist status), served as an MCP server (stdio and
 Streamable HTTP) and as a REST API, plus `cmd/onlinepresence`, a thin CLI
-that calls a server's `online_presence` / `ip_info` tools (no lookups of its own). README.md is the user-facing reference.
+that calls `online_presence` / `ip_info` on a local (stdio) or remote server (no lookups of its own). A `v*` tag builds a release. README.md is the user-facing reference.
 
 ## Rules
 
 - **Keep deployment details out of this repo**: no internal hostnames, IPs,
   proxy setup, gateway config or infrastructure history. They live in the
-  private deployment repos. Mentioning the public endpoint
-  (`https://mcp.baldwinsung.com/onlinepresence`) is fine.
+  private deployment repos.
 - Build Linux binaries with `CGO_ENABLED=0`. A cgo build on a musl host
   (Alpine) won't run on a glibc host (Ubuntu).
 - Add MCP tools in `mcpTools` (`mcp.go`) only: the stdio and HTTP transports
